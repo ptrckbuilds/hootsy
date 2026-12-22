@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hootsy, your chapter tutor</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ffcfe3'/%3E%3Cpath d='M5 4l6 4h10l6-4v15a11 10 0 0 1-22 0z' fill='%239a6432'/%3E%3Cg fill='%23ffd23c' stroke='%2335105e' stroke-width='2'%3E%3Ccircle cx='11' cy='15' r='4.5'/%3E%3Ccircle cx='21' cy='15' r='4.5'/%3E%3C/g%3E%3Cpath d='M14 20h4l-2 4z' fill='%23ffb22e'/%3E%3C/svg%3E">
+<style>
+/* The fonts are stored in this project, so the page also works without internet. */
+@font-face { font-family: Gabarito; src: url(/static/fonts/gabarito.woff2) format("woff2"); font-weight: 400 900; }
+@font-face { font-family: Figtree; src: url(/static/fonts/figtree.woff2) format("woff2"); font-weight: 300 900; }
+
+:root { color-scheme: light; --pink: #ffcfe3; --purple: #35105e; --violet: #7c2fd6; --soft: #6b5680; --line: #eadff2; --tint: #ffe9f3; }
+* { box-sizing: border-box; min-width: 0; }
+html, body { height: 100%; }
+body { margin: 0; display: grid; grid-template-columns: minmax(300px, 38%) minmax(0, 1fr); background: var(--pink); color: var(--purple); font: 17px/1.55 Figtree, system-ui, sans-serif; }
+h1, h2, .question { font-family: Gabarito, system-ui, sans-serif; line-height: 1.08; margin: 0; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--violet); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+/* Left side: name, chapter and the tutor */
+#stage { position: relative; overflow: hidden; padding: 36px; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+#stage > * { position: relative; }
+#stage svg { position: absolute; inset: auto 0 0; width: 100%; height: calc(100% - 270px); overflow: visible; }
+h1 { font-size: clamp(40px, 5vw, 68px); font-weight: 800; }
+#stage p { margin: 0; max-width: 34ch; font-weight: 500; }
+#chapter { max-width: 100%; margin-top: 4px; padding: 12px 12px 12px 18px; display: flex; align-items: center; gap: 16px; background: #fff; border-radius: 16px; line-height: 1.35; }
+#chapter b { display: block; overflow-wrap: anywhere; }
+#chapter button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--tint); font-weight: 600; }
+#lids { transform: scaleY(0); transform-origin: 200px 142px; animation: blink 5s infinite; }
+#bubble { visibility: hidden; }
+.busy #bubble { visibility: visible; }
+.busy #bubble circle { animation: hop .9s infinite; }
+.busy #bubble circle:nth-child(2) { animation-delay: .15s; }
+.busy #bubble circle:nth-child(3) { animation-delay: .3s; }
+.busy #lids { animation: none; }
+.busy #pupils { animation: read 1.6s ease-in-out infinite alternate; }
+@keyframes blink { 0%, 95%, 100% { transform: scaleY(0); } 97.5% { transform: scaleY(1); } }
+@keyframes read { from { transform: translate(-12px, 9px); } to { transform: translate(8px, 9px); } }
+@keyframes hop { 40% { transform: translateY(-8px); } 80% { transform: none; } }
+
+/* Right side: upload, starter questions and the conversation */
+main { height: 100vh; height: 100dvh; display: flex; flex-direction: column; background: #fff; }
+#scroll { flex: 1; overflow-y: auto; padding: 36px clamp(16px, 4vw, 56px); }
+#drop { min-height: 100%; padding: 32px 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; border: 3px dashed #cdb4e2; border-radius: 24px; cursor: pointer; }
+#drop.over, #drop:hover { border-color: var(--violet); background: #fff5fa; }
+#drop:focus-within { outline: 3px solid var(--violet); outline-offset: 3px; }
+#drop span { color: var(--soft); max-width: 38ch; }
+#drop .button { padding: 13px 26px; border-radius: 999px; background: var(--violet); color: #fff; font-weight: 700; }
+h2 { font-size: clamp(28px, 3vw, 38px); font-weight: 700; }
+.hidden-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.error { color: #b3200c; font-weight: 600; }
+
+#starters > p { margin: 8px 0 22px; color: var(--soft); }
+#cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 16px; }
+#cards button { padding: 0; overflow: hidden; display: flex; flex-direction: column; text-align: left; background: var(--tint); border: 0; border-radius: 18px; font-weight: 600; line-height: 1.3; transition: transform .15s; }
+#cards button:hover { transform: translateY(-4px); }
+#cards img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #fff; border: 2px solid var(--tint); border-radius: 18px 18px 0 0; }
+#cards span { padding: 12px 14px 16px; }
+
+.turn { max-width: 860px; margin: 0 auto 44px; scroll-margin-top: 20px; }
+.question { width: fit-content; max-width: 88%; margin: 0 0 18px auto; padding: 14px 20px; border-radius: 22px 22px 4px 22px; background: var(--purple); color: #fff; font-size: 21px; font-weight: 500; line-height: 1.25; overflow-wrap: anywhere; }
+.reply { display: grid; gap: 22px; align-items: start; }
+.reply.with-image { grid-template-columns: minmax(0, 1fr) minmax(0, 300px); }
+.answer { margin: 0; font-size: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.refused { padding: 16px 20px; border-radius: 16px; background: var(--tint); }
+.waiting { color: var(--soft); }
+.diagram { padding: 0; border: 0; border-radius: 18px; overflow: hidden; background: var(--pink); text-align: left; cursor: zoom-in; }
+.diagram img { display: block; width: 100%; }
+.diagram span { display: block; padding: 10px 14px; font-size: 15px; font-weight: 600; line-height: 1.3; }
+details { grid-column: 1 / -1; border-top: 1px solid var(--line); }
+summary { padding: 12px 0; font-weight: 600; cursor: pointer; }
+.passage { margin: 0 0 12px; padding: 14px 18px; border-radius: 14px; background: #f8f3fd; font-size: 15px; }
+.passage b { display: block; }
+.passage p { margin: 6px 0 0; }
+
+#chatForm { margin: 0 clamp(16px, 4vw, 56px) 24px; padding: 6px; display: flex; gap: 8px; border: 2px solid var(--purple); border-radius: 999px; }
+#chatForm:focus-within { border-color: var(--violet); }
+#question { flex: 1; padding: 0 18px; border: 0; outline: 0; background: none; color: inherit; font: inherit; }
+#question::placeholder { color: var(--soft); opacity: 1; }
+#send { min-height: 46px; padding: 0 26px; border: 0; border-radius: 999px; background: var(--violet); color: #fff; font-weight: 700; }
+#send:disabled { background: #a797b8; cursor: default; }
+
+dialog { width: min(92vw, 820px); padding: 0; border: 0; border-radius: 22px; overflow: hidden; background: #fff; color: inherit; }
+dialog::backdrop { background: rgb(53 16 94 / .8); }
+dialog img { display: block; width: 100%; max-height: 74vh; object-fit: contain; }
+dialog div { padding: 14px 14px 14px 22px; display: flex; align-items: center; justify-content: space-between; gap: 16px; font-weight: 600; }
+dialog button { min-height: 44px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--pink); font-weight: 700; }
+
+@media (max-width: 760px) {
+  body { grid-template: auto minmax(0, 1fr) / 100%; height: 100dvh; }
+  main { height: auto; border-radius: 24px 24px 0 0; }
+  #stage { padding: 18px 16px; gap: 6px; }
+  #stage svg { inset: 8px 0 auto auto; width: 132px; height: 185px; }
+  #bubble { display: none; }
+  h1 { font-size: 36px; }
+  #stage p { max-width: 24ch; font-size: 15px; }
+  .ready #stage p { display: none; }
+  #chapter { margin-top: 4px; padding: 8px 8px 8px 14px; font-size: 15px; }
+  #scroll { padding-block: 22px; }
+  .reply.with-image { grid-template-columns: minmax(0, 1fr); }
+  #cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  #chatForm { margin-bottom: 14px; }
+  #send { padding: 0 18px; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+
+<section id="stage" aria-label="Chapter">
+  <!-- The tutor: an owl in a graduation cap, reading on a pile of books -->
+  <svg viewBox="0 0 400 560" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+    <circle cx="200" cy="270" r="240" fill="#ffbcd9"/>
+    <circle cx="200" cy="270" r="178" fill="#ffa9cf"/>
+    <path fill="#5a1fa8" d="M-900 502H1300V1000H-900z"/>
+    <path fill="#8b46dd" d="M-900 502H1300V514H-900z"/>
+
+    <g id="globe">
+      <path fill="#35105e" d="M22 490h52v12H22zM43 470h10v24H43z"/>
+      <circle cx="48" cy="436" r="34" fill="#b98af0"/>
+      <path fill="#f3e4ff" d="M28 414c14-12 24-6 22 4s-14 6-16 16-14-8-6-20zM56 438c12-6 22-2 22 6s-10 22-18 20-10-22-4-26z"/>
+      <path fill="none" stroke="#35105e" stroke-width="6" stroke-linecap="round" d="M30 398a42 42 0 1 0 54 58"/>
+    </g>
+    <g id="pencils">
+      <path fill="#7c2fd6" d="M338 372l12-3 12 64-16 3z"/><path fill="#fff" d="M338 372l3-15 9 12z"/>
+      <path fill="#ff6fa8" d="M358 384h13v52h-13z"/><path fill="#fff" d="M358 384l6-15 7 15z"/>
+      <path fill="#fff" d="M328 428h52l-5 74h-42z"/><path fill="#ead6fb" d="M362 428h18l-5 74h-15z"/>
+    </g>
+
+    <g id="books">
+      <path fill="#35105e" d="M92 470h226v32H92z"/><path fill="#fff" d="M100 476h210v20H100z"/><path fill="#35105e" d="M92 470h40v32H92z"/>
+      <path fill="#ff6fa8" d="M106 440h200v30H106z"/><path fill="#fff" d="M106 446h192v18H106z"/><path fill="#ff6fa8" d="M262 440h44v30h-44z"/>
+      <path fill="#a466ec" d="M100 412h206v28H100z"/><path fill="#fff" d="M108 418h198v16H108z"/><path fill="#a466ec" d="M100 412h52v28h-52z"/>
+    </g>
+
+    <g id="owl">
+      <path fill="#9a6432" d="M104 128c-8-26-6-42 0-52 18 18 40 26 96 26s78-8 96-26c6 10 8 26 0 52 14 30 18 70 18 130 0 96-46 154-114 154S86 354 86 258c0-60 4-100 18-130z"/>
+      <path fill="#7d4d24" d="M296 76c6 10 8 26 0 52 14 30 18 70 18 130 0 96-46 154-114 154 60-20 84-70 84-150 0-80-6-150 12-186z"/>
+      <path fill="#fbe3b0" d="M200 226c50 0 74 30 74 82s-30 92-74 92-74-40-74-92 24-82 74-82z"/>
+      <path fill="none" stroke="#c98a3f" stroke-width="5" stroke-linecap="round" d="M173 246q9 13 18 0M209 246q9 13 18 0M155 262q9 13 18 0M191 262q9 13 18 0M227 262q9 13 18 0M137 278q9 13 18 0M173 278q9 13 18 0M209 278q9 13 18 0M245 278q9 13 18 0"/>
+      <path fill="#f6cf85" stroke="#6b3f1c" stroke-width="5" d="M200 170c-10-34-34-46-56-46-30 0-50 24-50 54s22 56 54 56c26 0 44-14 52-34 8 20 26 34 52 34 32 0 54-26 54-56s-20-54-50-54c-22 0-46 12-56 46z"/>
+      <path stroke="#b87a35" stroke-width="3.5" stroke-linecap="round" d="M156.0 223.3L156.6 226.7M136.1 222.4L135.2 225.8M118.4 213.2L116.2 215.9M106.3 197.4L103.1 198.9M102.0 178.0L98.5 178.0M106.3 158.6L103.1 157.1M118.4 142.8L116.2 140.1M136.1 133.6L135.2 130.2M156.0 132.7L156.6 129.3M244.0 132.7L243.4 129.3M263.9 133.6L264.8 130.2M281.6 142.8L283.8 140.1M293.7 158.6L296.9 157.1M298.0 178.0L301.5 178.0M293.7 197.4L296.9 198.9M281.6 213.2L283.8 215.9M263.9 222.4L264.8 225.8M244.0 223.3L243.4 226.7"/>
+      <circle cx="148" cy="178" r="37" fill="#f0a21a"/><circle cx="252" cy="178" r="37" fill="#f0a21a"/><circle cx="148" cy="178" r="30" fill="#ffd23c"/><circle cx="252" cy="178" r="30" fill="#ffd23c"/>
+      <g id="pupils"><circle cx="153" cy="182" r="18" fill="#2a1608"/><circle cx="247" cy="182" r="18" fill="#2a1608"/><circle cx="160" cy="174" r="6" fill="#fff"/><circle cx="254" cy="174" r="6" fill="#fff"/></g>
+      <g id="lids" fill="#c08a4c"><circle cx="148" cy="178" r="36"/><circle cx="252" cy="178" r="36"/></g>
+      <g fill="none" stroke="#35105e" stroke-width="8"><circle cx="148" cy="178" r="41"/><circle cx="252" cy="178" r="41"/><path d="M189 172q11-9 22 0"/></g>
+      <path fill="#ffb22e" d="M184 198q16-9 32 0l-16 32z"/><path fill="#e08a12" d="M200 194q9 0 16 4l-16 32z"/>
+      <path fill="#35105e" d="M122 78h156v34c-46 18-110 18-156 0z"/>
+      <path fill="#4b1a80" d="M200 22L346 72 200 118 54 72z"/><path fill="#6a35a6" d="M200 22L346 72l-10 3L200 30 64 75l-10-3z"/>
+      <path fill="none" stroke="#ff6fa8" stroke-width="6" stroke-linecap="round" d="M200 70q70 2 116 16v46"/><path fill="#ff6fa8" d="M307 128h18l5 36h-28z"/><circle cx="200" cy="70" r="7" fill="#ff6fa8"/>
+    </g>
+
+    <g id="book">
+      <path fill="#35105e" d="M92 300q56-12 108 12 52-24 108-12v92q-56-10-108 12-52-22-108-12z"/>
+      <path fill="#fff" d="M102 294q52-10 98 14v84q-46-20-98-12z"/><path fill="#f6ecff" d="M298 294q-52-10-98 14v84q46-20 98-12z"/>
+      <g fill="none" stroke="#c9a5ee" stroke-width="5" stroke-linecap="round"><path d="M118 312q36-4 66 12M118 330q36-4 66 12M118 348q30-4 52 8"/><path d="M282 312q-36-4-66 12M282 330q-36-4-66 12M282 348q-30-4-52 8"/></g>
+      <path fill="#7d4d24" d="M84 244c-20 36-22 86 2 124 10 14 30 12 36-4 6-18-6-30-6-54 0-26-8-54-32-66zM316 244c20 36 22 86-2 124-10 14-30 12-36-4-6-18 6-30 6-54 0-26 8-54 32-66z"/>
+      <path fill="none" stroke="#c98a3f" stroke-width="4.5" stroke-linecap="round" d="M84 276q8 10 16 0M80 298q8 10 16 0M96 298q6 8 12 0M79 320q8 10 16 0M95 320q7 8 14 0M83 342q8 10 16 0M99 342q6 8 12 0M316 276q-8 10 -16 0M320 298q-8 10 -16 0M304 298q-6 8 -12 0M321 320q-8 10 -16 0M305 320q-7 8 -14 0M317 342q-8 10 -16 0M301 342q-6 8 -12 0"/>
+    </g>
+    <path fill="#ffb22e" d="M158 418v-8a6 6 0 0 1 12 0a6 6 0 0 1 12 0a6 6 0 0 1 12 0v8zM206 418v-8a6 6 0 0 1 12 0a6 6 0 0 1 12 0a6 6 0 0 1 12 0v8z"/>
+
+    <g id="bubble">
+      <path fill="#fff" d="M338 160h66a24 24 0 0 1 24 24v26a24 24 0 0 1-24 24h-46l-26 22 4-26a24 24 0 0 1-22-24v-22a24 24 0 0 1 24-24z"/>
+      <g fill="#7c2fd6"><circle cx="348" cy="197" r="7"/><circle cx="371" cy="197" r="7"/><circle cx="394" cy="197" r="7"/></g>
+    </g>
+  </svg>
+  <h1>Hootsy</h1>
+  <p>Your chapter tutor. Every answer comes from the chapter you upload.</p>
+  <div id="chapter" hidden>
+    <div><b id="chapterName"></b><span id="chapterSize"></span></div>
+    <button id="change">Change</button>
+  </div>
+</section>
+
+<main>
+  <div id="scroll">
+    <label id="drop">
+      <input class="hidden-input" type="file" id="file" accept="application/pdf">
+      <h2 id="dropTitle">Drop your chapter here</h2>
+      <span id="status" role="status">Any PDF with readable text, up to 20 MB.</span>
+      <strong class="button">Choose a PDF</strong>
+    </label>
+    <div id="starters" hidden>
+      <h2>What do you want to know?</h2>
+      <p>Type your own question below, or start with one of these.</p>
+      <div id="cards"></div>
+    </div>
+    <div id="log" aria-live="polite"></div>
+  </div>
+  <form id="chatForm" hidden>
+    <input id="question" maxlength="500" autocomplete="off" placeholder="Ask about the chapter" aria-label="Your question">
+    <button id="send">Ask</button>
+  </form>
+</main>
+
+<dialog id="viewer">
+  <img alt="">
+  <div><span></span><button>Close</button></div>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+let topicId = null;
+
+// One starter question for each diagram in data/images.json.
+const STARTERS = {
+  img_001: 'How does a school bell produce sound?',
+  img_002: 'What happens when you pluck a stretched rubber band?',
+  img_003: 'How is the human voice produced?',
+  img_004: 'Which part of a musical instrument vibrates?',
+  img_005: 'What are compressions and rarefactions?',
+  img_006: 'What are the laws of reflection of sound?'
+};
+
+// Text is always added with textContent, so nothing in it can run as code.
+function add(parent, tag, text, className) {
+  const element = document.createElement(tag);
+  if (text) element.textContent = text;
+  if (className) element.className = className;
+  parent.appendChild(element);
+  return element;
+}
+
+function addImage(parent, image) {
+  const element = add(parent, 'img');
+  element.src = image.url;
+  element.alt = image.description;
+  return element;
+}
+
+// While the tutor works, the owl reads its book and the buttons are locked.
+function setBusy(busy) {
+  document.body.classList.toggle('busy', busy);
+  $('send').disabled = $('change').disabled = $('file').disabled = busy;
+  for (const card of $('cards').children) card.disabled = busy;
+}
+
+async function callServer(url, options) {
+  let response;
+  try {
+    response = await fetch(url, options);
+  } catch {
+    throw new Error('Cannot reach the server. Is it still running in Terminal?');
+  }
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(typeof body.detail === 'string' ? body.detail
+      : 'Please type a question between 2 and 500 characters.');
+  }
+  return body;
+}
+
+// ---------- Upload ----------
+
+function showUpload() {
+  $('drop').hidden = false;
+  $('starters').hidden = $('chatForm').hidden = $('chapter').hidden = true;
+  $('log').replaceChildren();
+  document.body.classList.remove('ready');
+  $('dropTitle').textContent = 'Drop your chapter here';
+  $('status').textContent = 'Any PDF with readable text, up to 20 MB.';
+  $('status').className = '';
+}
+
+async function upload(file) {
+  if (!file || document.body.classList.contains('busy')) return;
+  const form = new FormData();
+  form.append('file', file);
+  setBusy(true);
+  $('dropTitle').textContent = 'Reading your chapter';
+  $('status').textContent = `${file.name} can take up to a minute the first time.`;
+  $('status').className = '';
+  try {
+    const result = await callServer('/upload', { method: 'POST', body: form });
+    topicId = result.topicId;
+    $('chapterName').textContent = file.name;
+    $('chapterSize').textContent = `${result.pages} pages, ${result.chunks} chunks`;
+    // The starter questions are about sound, so other chapters do not get them.
+    await showStarters(/sound/i.test(file.name));
+    $('drop').hidden = true;
+    $('starters').hidden = $('chatForm').hidden = $('chapter').hidden = false;
+    document.body.classList.add('ready');
+  } catch (error) {
+    $('dropTitle').textContent = 'That did not work';
+    $('status').textContent = error.message;
+    $('status').className = 'error';
+  }
+  $('file').value = '';
+  setBusy(false);
+  if (!$('chatForm').hidden) $('question').focus();
+}
+
+async function showStarters(useCards) {
+  $('cards').replaceChildren();
+  $('starters').querySelector('p').textContent = useCards
+    ? 'Type your own question below, or start with one of these.'
+    : 'Type a question about your chapter below.';
+  if (!useCards) return;
+  for (const image of await callServer(`/images/${topicId}`)) {
+    if (!STARTERS[image.id]) continue;
+    const card = add($('cards'), 'button');
+    addImage(card, image).alt = '';
+    add(card, 'span', STARTERS[image.id]);
+    card.onclick = () => ask(STARTERS[image.id]);
+  }
+}
+
+$('file').onchange = () => upload($('file').files[0]);
+$('change').onclick = showUpload;
+$('drop').ondragover = event => { event.preventDefault(); $('drop').classList.add('over'); };
+$('drop').ondragleave = () => $('drop').classList.remove('over');
+$('drop').ondrop = event => {
+  event.preventDefault();
+  $('drop').classList.remove('over');
+  upload(event.dataTransfer.files[0]);
+};
+
+// ---------- Chat ----------
+
+function showReply(turn, reply) {
+  const box = add(turn, 'div', '', 'reply');
+  add(box, 'p', reply.answer, reply.sources.length ? 'answer' : 'answer refused');
+
+  if (reply.image) {
+    box.classList.add('with-image');
+    const button = add(box, 'button', '', 'diagram');
+    addImage(button, reply.image);
+    add(button, 'span', reply.image.title);
+    button.onclick = () => openViewer(reply.image);
+  }
+  if (reply.sources.length) {
+    const details = add(box, 'details');
+    const pages = [...new Set(reply.sources.flatMap(s => s.pages))].sort((a, b) => a - b);
+    add(details, 'summary', `See the passages used (PDF pages ${pages.join(', ')})`);
+    for (const source of reply.sources) {
+      const passage = add(details, 'div', '', 'passage');
+      add(passage, 'b', source.section);
+      add(passage, 'span', `Page ${source.pages.join(', ')}, match score ${source.score}`);
+      add(passage, 'p', source.text);
+    }
+  }
+}
+
+async function ask(question) {
+  if (!question || !topicId || document.body.classList.contains('busy')) return;
+  $('starters').hidden = true;
+  $('question').value = '';
+  setBusy(true);
+  const turn = add($('log'), 'section', '', 'turn');
+  add(turn, 'h3', question, 'question');
+  const waiting = add(turn, 'p', 'Hootsy is looking through the chapter...', 'answer waiting');
+  turn.scrollIntoView();
+  try {
+    const reply = await callServer('/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ topicId, question })
+    });
+    waiting.remove();
+    showReply(turn, reply);
+  } catch (error) {
+    waiting.textContent = error.message;
+    waiting.className = 'answer error';
+  }
+  setBusy(false);
+  turn.scrollIntoView();
+  $('question').focus({ preventScroll: true });
+}
+
+$('chatForm').onsubmit = event => {
+  event.preventDefault();
+  ask($('question').value.trim());
+};
+
+// ---------- Large view of a diagram ----------
+
+function openViewer(image) {
+  const picture = $('viewer').querySelector('img');
+  picture.src = image.url;
+  picture.alt = image.description;
+  $('viewer').querySelector('span').textContent = image.title;
+  $('viewer').showModal();
+}
+
+$('viewer').onclick = event => {
+  if (event.target === $('viewer') || event.target.tagName === 'BUTTON') $('viewer').close();
+};
+</script>
+</body>
+</html>
