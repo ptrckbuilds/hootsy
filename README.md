@@ -8,6 +8,10 @@ Everything runs on your own computer with free models. No API key is needed.
 
 ![Hootsy answering a question with a diagram](docs/screenshot.png)
 
+## Demo video
+
+https://github.com/user-attachments/assets/0f83e856-9c40-462e-9a93-3e9db7bc321c
+
 ## Run it
 
 You need Python 3.12 or newer and [Ollama](https://ollama.com/download).
