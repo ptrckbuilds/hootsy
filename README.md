@@ -32,6 +32,23 @@ first answer is slower because the model has to load.
 
 ## How the RAG pipeline works
 
+```mermaid
+flowchart TB
+    P(["PDF uploaded (once)"]) --> A["Read and clean the text"]
+    A --> B["Cut it into chunks"]
+    B --> C["Turn each chunk into numbers"]
+    C --> D[("Saved chapter")]
+    Q(["Question asked (every time)"]) --> E["Turn the question into numbers"]
+    D --> F["Find the best 4 chunks"]
+    E --> F
+    F --> G{"Close enough,<br/>and not a trick?"}
+    G -- yes --> H["Chat model answers<br/>from the 4 chunks"]
+    G -- no --> K["Say it is not<br/>in this chapter"]
+    H -- answer found --> I["Pick one diagram, or none"]
+    H -- not in the chunks --> K
+    I --> J["Show the answer,<br/>diagram and passages"]
+```
+
 **When a PDF is uploaded (once)**
 
 1. `extract.py` reads the text in human order and removes headers, footers and practice questions.
