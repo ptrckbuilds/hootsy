@@ -30,6 +30,9 @@ uvicorn app.main:app
 Open http://127.0.0.1:8000, choose `Sound.pdf`, press **Upload**, and ask a question. The
 first answer is slower because the model has to load.
 
+Press **Save notes** to download your answered questions as a text file for revision. Each
+note lists the PDF pages the answer came from. Refused questions are left out.
+
 ## How the RAG pipeline works
 
 ```mermaid

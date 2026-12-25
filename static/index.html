@@ -75,6 +75,7 @@ summary { padding: 12px 0; font-weight: 600; cursor: pointer; }
 .passage b { display: block; }
 .passage p { margin: 6px 0 0; }
 
+#save { align-self: flex-end; min-height: 44px; margin: 8px clamp(16px, 4vw, 56px); padding: 0 20px; border: 0; border-radius: 999px; background: var(--pink); font-weight: 700; }
 #chatForm { margin: 0 clamp(16px, 4vw, 56px) 24px; padding: 6px; display: flex; gap: 8px; border: 2px solid var(--purple); border-radius: 999px; }
 #chatForm:focus-within { border-color: var(--violet); }
 #question { flex: 1; padding: 0 18px; border: 0; outline: 0; background: none; color: inherit; font: inherit; }
@@ -189,6 +190,7 @@ dialog button { min-height: 44px; padding: 0 20px; border: 0; border-radius: 999
     </div>
     <div id="log" aria-live="polite"></div>
   </div>
+  <button id="save" hidden>Save notes</button>
   <form id="chatForm" hidden>
     <input id="question" maxlength="500" autocomplete="off" placeholder="Ask about the chapter" aria-label="Your question">
     <button id="send">Ask</button>
@@ -203,6 +205,7 @@ dialog button { min-height: 44px; padding: 0 20px; border: 0; border-radius: 999
 <script>
 const $ = id => document.getElementById(id);
 let topicId = null;
+let notes = [];  // every answered question, ready to be saved as study notes
 
 // One starter question for each diagram in data/images.json.
 const STARTERS = {
@@ -258,6 +261,8 @@ function showUpload() {
   $('drop').hidden = false;
   $('starters').hidden = $('chatForm').hidden = $('chapter').hidden = true;
   $('log').replaceChildren();
+  notes = [];
+  $('save').hidden = true;
   document.body.classList.remove('ready');
   $('dropTitle').textContent = 'Drop your chapter here';
   $('status').textContent = 'Any PDF with readable text, up to 20 MB.';
@@ -319,6 +324,10 @@ $('drop').ondrop = event => {
 
 // ---------- Chat ----------
 
+function pagesOf(reply) {
+  return [...new Set(reply.sources.flatMap(s => s.pages))].sort((a, b) => a - b);
+}
+
 function showReply(turn, reply) {
   const box = add(turn, 'div', '', 'reply');
   add(box, 'p', reply.answer, reply.sources.length ? 'answer' : 'answer refused');
@@ -332,7 +341,7 @@ function showReply(turn, reply) {
   }
   if (reply.sources.length) {
     const details = add(box, 'details');
-    const pages = [...new Set(reply.sources.flatMap(s => s.pages))].sort((a, b) => a - b);
+    const pages = pagesOf(reply);
     add(details, 'summary', `See the passages used (PDF pages ${pages.join(', ')})`);
     for (const source of reply.sources) {
       const passage = add(details, 'div', '', 'passage');
@@ -360,6 +369,11 @@ async function ask(question) {
     });
     waiting.remove();
     showReply(turn, reply);
+    // A refusal has no sources and teaches nothing, so it is left out of the notes.
+    if (reply.sources.length) {
+      notes.push({ question, reply });
+      $('save').hidden = false;
+    }
   } catch (error) {
     waiting.textContent = error.message;
     waiting.className = 'answer error';
@@ -372,6 +386,28 @@ async function ask(question) {
 $('chatForm').onsubmit = event => {
   event.preventDefault();
   ask($('question').value.trim());
+};
+
+// ---------- Save the answers as study notes ----------
+
+function notesText() {
+  const parts = notes.map(({ question, reply }, i) => [
+    `${i + 1}. ${question}`,
+    reply.answer,
+    ...(reply.image ? [`Diagram: ${reply.image.title}`] : []),
+    `Check it in the chapter: PDF pages ${pagesOf(reply).join(', ')}`
+  ].join('\n'));
+  return [`Hootsy study notes: ${$('chapterName').textContent}`, ...parts].join('\n\n') + '\n';
+}
+
+// The file is made inside the browser, so nothing is sent anywhere.
+$('save').onclick = () => {
+  const link = document.createElement('a');
+  // "\ufeff" tells every text editor that the file is UTF-8, so symbols such as ° stay correct.
+  link.href = URL.createObjectURL(new Blob(['\ufeff' + notesText()], { type: 'text/plain' }));
+  link.download = `${$('chapterName').textContent.replace(/\.pdf$/i, '')} notes.txt`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 };
 
 // ---------- Large view of a diagram ----------
