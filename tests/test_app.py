@@ -3,6 +3,7 @@
 Run: python -m pytest
 """
 
+import json
 import re
 import zlib
 
@@ -141,6 +142,43 @@ def test_outside_question_is_refused_without_calling_the_model(client, monkeypat
 ])
 def test_trick_wordings(question, is_trick):
     assert bool(rag.TRICK.search(question)) == is_trick
+
+
+@pytest.mark.parametrize("question, expected", [
+    ("Explain that more simply", True),
+    ("Why?", True),
+    ("What is its SI unit?", True),
+    ("Tell me more", True),
+    ("What is an echo and when can we hear it?", False),
+    ("How does a hearing aid work?", False),
+])
+def test_follow_up_wordings(question, expected):
+    assert rag.is_follow_up(question) == expected
+
+
+def test_no_test_question_is_mistaken_for_a_follow_up():
+    for path in ("tests/golden.json", "tests/unseen.json"):
+        for item in json.load(open(path, encoding="utf-8")):
+            assert not rag.is_follow_up(item["q"]), item["q"]
+
+
+def test_follow_up_uses_the_last_question(client, monkeypatch):
+    prompts = []
+    monkeypatch.setattr(llm, "chat", lambda s, u: prompts.append(u) or "The vocal cords vibrate.")
+    topic = upload(client).json()["topicId"]
+    previous = {"question": "How do the vocal cords produce the human voice?", "answer": "They vibrate."}
+
+    def send(question):
+        body = {"topicId": topic, "question": question, "previous": previous}
+        return client.post("/chat", json=body).json()
+
+    reply = send("Explain that more simply")
+    assert reply["followUpTo"] == previous["question"]
+    assert reply["image"]["id"] == "img_003"
+    assert "EARLIER ANSWER: They vibrate." in prompts[-1]
+
+    reply = send("What are the laws of reflection of sound?")  # a new topic
+    assert reply["followUpTo"] is None and "EARLIER" not in prompts[-1]
 
 
 def test_model_refusal_shows_no_image(client, monkeypatch):

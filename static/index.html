@@ -65,6 +65,7 @@ h2 { font-size: clamp(28px, 3vw, 38px); font-weight: 700; }
 .reply.with-image { grid-template-columns: minmax(0, 1fr) minmax(0, 300px); }
 .answer { margin: 0; font-size: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .refused { padding: 16px 20px; border-radius: 16px; background: var(--tint); }
+.follow-up { margin: 0 0 10px; color: var(--soft); font-size: 15px; overflow-wrap: anywhere; }
 .waiting { color: var(--soft); }
 .diagram { padding: 0; border: 0; border-radius: 18px; overflow: hidden; background: var(--pink); text-align: left; cursor: zoom-in; }
 .diagram img { display: block; width: 100%; }
@@ -205,6 +206,7 @@ dialog button { min-height: 44px; padding: 0 20px; border: 0; border-radius: 999
 <script>
 const $ = id => document.getElementById(id);
 let topicId = null;
+let previous = null;  // the last question and answer, sent along so follow-ups work
 let notes = [];  // every answered question, ready to be saved as study notes
 
 // One starter question for each diagram in data/images.json.
@@ -261,6 +263,7 @@ function showUpload() {
   $('drop').hidden = false;
   $('starters').hidden = $('chatForm').hidden = $('chapter').hidden = true;
   $('log').replaceChildren();
+  previous = null;
   notes = [];
   $('save').hidden = true;
   document.body.classList.remove('ready');
@@ -329,6 +332,7 @@ function pagesOf(reply) {
 }
 
 function showReply(turn, reply) {
+  if (reply.followUpTo) add(turn, 'p', `Following up on: ${reply.followUpTo}`, 'follow-up');
   const box = add(turn, 'div', '', 'reply');
   add(box, 'p', reply.answer, reply.sources.length ? 'answer' : 'answer refused');
 
@@ -365,12 +369,14 @@ async function ask(question) {
     const reply = await callServer('/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ topicId, question })
+      body: JSON.stringify({ topicId, question, previous })
     });
     waiting.remove();
     showReply(turn, reply);
     // A refusal has no sources and teaches nothing, so it is left out of the notes.
     if (reply.sources.length) {
+      // After "explain that again", the topic is still the first question.
+      previous = { question: reply.followUpTo || question, answer: reply.answer.slice(0, 4000) };
       notes.push({ question, reply });
       $('save').hidden = false;
     }
@@ -392,7 +398,7 @@ $('chatForm').onsubmit = event => {
 
 function notesText() {
   const parts = notes.map(({ question, reply }, i) => [
-    `${i + 1}. ${question}`,
+    `${i + 1}. ${question}${reply.followUpTo ? ` (follow-up to: ${reply.followUpTo})` : ''}`,
     reply.answer,
     ...(reply.image ? [`Diagram: ${reply.image.title}`] : []),
     `Check it in the chapter: PDF pages ${pagesOf(reply).join(', ')}`

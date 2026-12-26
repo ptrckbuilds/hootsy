@@ -30,6 +30,8 @@ uvicorn app.main:app
 Open http://127.0.0.1:8000, choose `Sound.pdf`, press **Upload**, and ask a question. The
 first answer is slower because the model has to load.
 
+Follow-up questions such as "explain that more simply" or "why does it happen?" also work.
+
 Press **Save notes** to download your answered questions as a text file for revision. Each
 note lists the PDF pages the answer came from. Refused questions are left out.
 
@@ -88,6 +90,19 @@ flowchart TB
 - Removing every short number as a "page number" also deletes values such as 965 m/s for
   helium. Numbers are removed only in the page margins.
 
+## How follow-up questions work
+
+"Explain that more simply" matches nothing in a chapter, so searching for it alone finds the
+wrong passages. The page therefore sends the last question and answer with each new question.
+
+1. `rag.py` checks for words that point back, such as "it", "that", "again" or "tell me more".
+2. If there are none, the question is treated as new and the earlier one is ignored.
+3. If there are, the earlier question is added to the search, and the earlier question and
+   answer are added to the prompt.
+4. The page shows "Following up on: ..." so the student can see what was assumed.
+
+Only the topic and the latest answer are remembered. Nothing is stored on the server.
+
 ## How the image is chosen
 
 The program does not look at the picture. `data/images.json` holds a title, keywords and
@@ -142,7 +157,7 @@ The temperature is 0.2, which keeps answers consistent.
 | Endpoint | Send | Get back | Errors |
 | --- | --- | --- | --- |
 | `POST /upload` | a PDF file | `topicId`, `pages`, `chunks` | 400 not a PDF, 413 too large, 422 no readable text, 503 Ollama not available |
-| `POST /chat` | `topicId`, `question` | `answer`, `image` or null, `sources`, `debug` | 400 bad id, 404 unknown id, 422 empty or too long question, 503 Ollama not available |
+| `POST /chat` | `topicId`, `question`, and optionally `previous` (the last `question` and `answer`) | `answer`, `image` or null, `sources`, `followUpTo` or null, `debug` | 400 bad id, 404 unknown id, 422 empty or too long question, 503 Ollama not available |
 | `GET /images/{topicId}` | nothing | the image list | 400 bad id, 404 unknown id |
 
 ```bash
@@ -196,6 +211,20 @@ sends 60% more text. The differences are small, and 24 questions is a small test
 - For questions where no diagram is clearly needed, "no image" also counts as acceptable.
 - "Answered" means the tutor replied from the right passage. The script does not judge the wording.
 
+### Follow-up questions
+
+`followups.json` holds 10 follow-ups about the chapter and 3 that should be refused. Each was
+asked with and without the earlier question.
+
+| | Right passage retrieved | Answered | Refused correctly |
+| --- | --- | --- | --- |
+| Without memory | 4/10 | 9/10 | 3/3 |
+| **With memory** | **10/10** | **10/10** | **2/3** |
+
+- Without memory, most answers were about the wrong topic. "Answered" alone hides this.
+- The miss with memory is "Who was the first person to discover it?" after a question about
+  echoes. The chapter does not say, but the model named Heinrich Hertz, whom the chapter mentions
+  for something else. This is a small test, and the follow-up words were written with it in mind.
 
 ### Repeat the measurements
 
@@ -205,6 +234,7 @@ python -m scripts.chunk_experiment                  # chunk size table
 python -m scripts.calibrate                         # suggested cut-offs
 python -m scripts.evaluate                          # full test
 python -m scripts.evaluate tests/unseen.json
+python -m scripts.followups                         # follow-ups with and without memory
 ```
 
 ## Decisions on edge cases
@@ -216,7 +246,9 @@ python -m scripts.evaluate tests/unseen.json
 
 ## Known limits
 
-- Each question is answered on its own, so "explain that again" does not work.
+- Follow-ups are recognised by common words, so an unusual wording can be missed. Only the last
+  topic is remembered.
+- A follow-up that the chapter cannot answer is more likely to get a wrong answer than a new question.
 - Scanned PDFs are rejected, because there is no text recognition (OCR).
 - Some formulas and one row of the speed table (sulphur dioxide) are read out of order.
 - The trick-question filter only knows common wordings.

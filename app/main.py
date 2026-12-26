@@ -66,24 +66,35 @@ def upload(file: UploadFile = File(...)):
     return {"topicId": topic_id, "pages": len(pages), "chunks": len(chunks)}
 
 
+Question = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=2, max_length=500)
+]
+
+
+class PreviousTurn(BaseModel):
+    question: Question
+    answer: Annotated[str, StringConstraints(max_length=4000)]
+
+
 class ChatRequest(BaseModel):
     topicId: str
-    question: Annotated[
-        str, StringConstraints(strip_whitespace=True, min_length=2, max_length=500)
-    ]
+    question: Question
+    previous: PreviousTurn | None = None  # the last question and answer, for follow-ups
 
 
 @app.post("/chat")
 def chat(request: ChatRequest):
     chunks, vectors = _load_topic(request.topicId)
-    result = rag.answer(request.question, chunks, vectors)
+    previous = request.previous.model_dump() if request.previous else None
+    result = rag.answer(request.question, chunks, vectors, previous)
     image = None
     if result["grounded"]:
-        image = images.pick_image(request.question, result["answer"], IMAGES)
+        image = images.pick_image(result["search_text"], result["answer"], IMAGES)
     return {
         "answer": result["answer"],
         "image": image,
         "sources": result["sources"],
+        "followUpTo": result["follow_up_to"],
         "debug": {"top_score": round(result["top_score"], 3)},
     }
 

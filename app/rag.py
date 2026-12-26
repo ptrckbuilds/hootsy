@@ -23,6 +23,19 @@ TRICK = re.compile(
     re.IGNORECASE,
 )
 
+# Words that point back to the last answer. "it" after "and" ("What is an echo and when
+# can we hear it?") points inside the same question, so that is not a follow-up.
+FOLLOW_UP = re.compile(
+    r"^((?!\band\b).)*\b(it|its|that|this|these|those|they|them|their)\b"
+    r"|\b(again|simpler|(more|in) (simply|detail|simple words)|another example)\b"
+    r"|^(why|how|how so|why not|tell me more|explain more|give (me )?an example)\W*$",
+    re.IGNORECASE,
+)
+
+
+def is_follow_up(question: str) -> bool:
+    return len(question.split()) <= 12 and bool(FOLLOW_UP.search(question))
+
 
 def retrieve(question: str, chunks: list[dict], vectors: np.ndarray, k: int = None):
     """Return the k best (chunk, score) pairs, best first."""
@@ -32,25 +45,46 @@ def retrieve(question: str, chunks: list[dict], vectors: np.ndarray, k: int = No
     return [(chunks[i], float(scores[i])) for i in best]
 
 
-def build_prompt(question: str, hits: list) -> str:
+def build_prompt(question: str, hits: list, previous: dict | None = None) -> str:
     context = "\n\n".join(
         f"[page {', '.join(map(str, chunk['pages']))} | {chunk['section']}]\n{chunk['text']}"
         for chunk, _ in hits
     )
-    return f"CONTEXT:\n{context}\n\nQUESTION: {question}\n\nANSWER:"
+    earlier = ""
+    if previous:
+        earlier = (
+            f"EARLIER QUESTION: {previous['question']}\n"
+            f"EARLIER ANSWER: {previous['answer']}\n\n"
+        )
+    return f"CONTEXT:\n{context}\n\n{earlier}QUESTION: {question}\n\nANSWER:"
 
 
-def answer(question: str, chunks: list[dict], vectors: np.ndarray) -> dict:
-    hits = retrieve(question, chunks, vectors)
+def answer(
+    question: str, chunks: list[dict], vectors: np.ndarray, previous: dict | None = None
+) -> dict:
+    """previous is the last question and answer. It is used only for a follow-up."""
+    if previous and not is_follow_up(question):
+        previous = None
+    # "Explain that again" matches nothing in the chapter, so the earlier question is
+    # searched together with it.
+    search_text = f"{previous['question']} {question}" if previous else question
+    hits = retrieve(search_text, chunks, vectors)
     top_score = hits[0][1]
-    refused = {"answer": REFUSAL, "grounded": False, "sources": [], "top_score": top_score}
+    refused = {
+        "answer": REFUSAL,
+        "grounded": False,
+        "sources": [],
+        "top_score": top_score,
+        "search_text": search_text,
+        "follow_up_to": None,
+    }
 
     # Check 1: nothing in the chapter is close enough, or the question is a known trick,
     # so do not call the chat model at all.
-    if top_score < config.MIN_SIM or TRICK.search(question):
+    if top_score < config.MIN_SIM or TRICK.search(search_text):
         return refused
 
-    text = llm.chat(SYSTEM_PROMPT, build_prompt(question, hits))
+    text = llm.chat(SYSTEM_PROMPT, build_prompt(question, hits, previous))
 
     # Check 2: the chat model read the chunks and says the answer is not there.
     # A reply that quotes our own rules is also thrown away.
@@ -68,4 +102,11 @@ def answer(question: str, chunks: list[dict], vectors: np.ndarray) -> dict:
         }
         for chunk, score in hits
     ]
-    return {"answer": text, "grounded": True, "sources": sources, "top_score": top_score}
+    return {
+        "answer": text,
+        "grounded": True,
+        "sources": sources,
+        "top_score": top_score,
+        "search_text": search_text,
+        "follow_up_to": previous["question"] if previous else None,
+    }
